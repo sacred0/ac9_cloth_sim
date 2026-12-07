@@ -1051,13 +1051,14 @@ def selected_internal(context, spec):
 
 
 def selected_internals(context, spec):
-    """selected_internal's (piece, line id, the line) for every picked internal line still there (Shift+click adds
-    lines), the one the Tool tab shows first; [] when that one is gone."""
+    """selected_internal's (piece, line id, the line) for every picked internal line still there, the one the Tool tab
+    shows first; [] when that one is gone. Shift+click adds whole lines with Whole Pieces (_imore) and spans with Edit
+    Pieces (_span_sel): a span's line counts as picked, as the line owns its fold."""
     first = selected_internal(context, spec)
     if first is None:
         return []
     out = [first]
-    for nm, lid in dict.fromkeys(_imore):
+    for nm, lid in dict.fromkeys(list(_imore) + [(nm, lid) for nm, lid, _j in valid_span_selection(spec)]):
         pc = next((x for x in spec['pieces'] if x['name'] == nm), None)
         it = next((x for x in (pc or {}).get('internals', []) if x['id'] == lid), None)
         if it is not None and (nm, lid) != first[:2]:

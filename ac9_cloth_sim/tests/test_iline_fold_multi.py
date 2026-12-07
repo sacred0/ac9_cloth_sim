@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """AC9 Internal Line: Fold Angle and Direction set every picked internal line (Shift+click), not only the one the Tool
 tab shows. A new angle keeps each line's direction (a flat line becomes Mountain); a direction keeps each line's angle
-(a flat line stays flat). One line picked alone behaves as before.
+(a flat line stays flat). One line picked alone behaves as before. Lines picked with Whole Pieces and spans picked
+with Edit Pieces both count.
 
 Run: blender -b --factory-startup --python tests/test_iline_fold_multi.py -- <folder holding ac9_cloth_sim>
 """
@@ -53,6 +54,7 @@ class InternalFoldMulti(unittest.TestCase):
         ST.invalidate()
 
     def pick(self, *indices):
+        # Whole Pieces picks whole lines; Edit Pieces picks the clicked span of each (EditPiecesPick below)
         DT.select_internal(self.ctx)
         for k, i in enumerate(indices):
             DT.select_internal(self.ctx, self.piece, self.lines[i], extend=k > 0)
@@ -109,6 +111,17 @@ class InternalFoldMulti(unittest.TestCase):
         self.assertFalse(any('lines picked' in t for t in out))
 
 
-result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(InternalFoldMulti))
+class EditPiecesPick(InternalFoldMulti):
+    """The same, with the lines picked as Edit Pieces picks them: Shift+click on a line picks its span."""
+    def pick(self, *indices):
+        DT.select_internal(self.ctx)
+        spec = ST.get(self.ctx)[0]
+        for k, i in enumerate(indices):
+            DT.select_span(self.ctx, spec, self.piece, self.lines[i], 0, extend=k > 0)
+
+
+loader = unittest.defaultTestLoader
+suite = unittest.TestSuite([loader.loadTestsFromTestCase(InternalFoldMulti), loader.loadTestsFromTestCase(EditPiecesPick)])
+result = unittest.TextTestRunner(verbosity=2).run(suite)
 if not result.wasSuccessful():
     raise RuntimeError('Internal line fold multi-edit failed')

@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""AC9 Internal Line: Fold Angle and Direction set every picked internal line (Shift+click), not only the one the Tool
+tab shows. A new angle keeps each line's direction (a flat line becomes Mountain); a direction keeps each line's angle
+(a flat line stays flat). One line picked alone behaves as before.
+
+Run: blender -b --factory-startup --python tests/test_iline_fold_multi.py -- <folder holding ac9_cloth_sim>
+"""
+import sys
+import unittest
+
+import bpy
+
+args = sys.argv[sys.argv.index('--') + 1:]
+sys.path.insert(0, args[0])
+import ac9_cloth_sim as A
+from ac9_cloth_sim import draft_tool as DT, pattern_view as PV, store as ST
+from ac9_cloth_sim.core import draft as DR, spec as S
+A.register()
+
+XS = (50, 100, 150, 200, 250)       # five vertical lines across a 300 x 200 mm piece, like a pleated panel's
+
+
+class Layout:
+    """Records the labels draw_internal_tab draws."""
+    def __init__(self, out):
+        self.out = out
+
+    def __getattr__(self, name):            # column / row / prop / operator / panel ...
+        if name == 'panel':
+            return lambda *a, **k: (Layout(self.out), None)
+        return lambda *a, **k: Layout(self.out)
+
+    def label(self, text='', **_k):
+        self.out.append(text)
+
+
+class InternalFoldMulti(unittest.TestCase):
+    def setUp(self):
+        self.ctx = bpy.context
+        sp = S.new_spec('Pleats')
+        self.piece = DR.add_polygon(sp, [[0, 0], [300, 0], [300, 200], [0, 200]], name='Panel')
+        self.lines = [DR.add_internal(sp, self.piece, [[x, 0], [x, 200]], mirror=False) for x in XS]
+        self.text = ST.new_text(self.ctx, 'Pleats')
+        ST.put(self.ctx, sp)
+        PV.rebuild(self.ctx, sp, ST.get(self.ctx)[1], switch_document=True)
+
+    def tearDown(self):
+        DT.select_internal(self.ctx)
+        coll = bpy.data.collections.get(PV.COLL_NAME)
+        for ob in list(coll.objects) if coll is not None else []:
+            bpy.data.objects.remove(ob, do_unlink=True)
+        bpy.data.texts.remove(self.text)
+        ST.invalidate()
+
+    def pick(self, *indices):
+        DT.select_internal(self.ctx)
+        for k, i in enumerate(indices):
+            DT.select_internal(self.ctx, self.piece, self.lines[i], extend=k > 0)
+
+    def degs(self):
+        folds = {f['line']: f['deg'] for f in ST.get(self.ctx)[0].get('folds', []) if f.get('piece') == self.piece}
+        return [float(folds.get(lid, 0.0)) for lid in self.lines]
+
+    def test_angle_sets_every_picked_line(self):
+        self.pick(0, 1, 2, 3)
+        self.ctx.scene.ac9_iline_fold_angle = 180.0
+        self.assertEqual(self.degs(), [180.0, 180.0, 180.0, 180.0, 0.0])
+
+    def test_direction_sets_every_picked_line(self):
+        # knife pleats: all folded, then every other line made a valley
+        self.pick(0, 1, 2, 3, 4)
+        self.ctx.scene.ac9_iline_fold_angle = 180.0
+        self.pick(1, 3)
+        self.ctx.scene.ac9_iline_fold_dir = 'OUT'
+        self.assertEqual(self.degs(), [180.0, -180.0, 180.0, -180.0, 180.0])
+
+    def test_angle_keeps_each_direction(self):
+        self.pick(0, 1, 2, 3, 4)
+        self.ctx.scene.ac9_iline_fold_angle = 180.0
+        self.pick(1, 3)
+        self.ctx.scene.ac9_iline_fold_dir = 'OUT'
+        self.pick(0, 1, 2, 3, 4)
+        self.ctx.scene.ac9_iline_fold_angle = 150.0
+        self.assertEqual(self.degs(), [150.0, -150.0, 150.0, -150.0, 150.0])
+
+    def test_direction_leaves_a_flat_line_flat(self):
+        self.pick(0)
+        self.ctx.scene.ac9_iline_fold_angle = 90.0
+        self.pick(0, 1)
+        self.ctx.scene.ac9_iline_fold_dir = 'OUT'
+        self.assertEqual(self.degs(), [-90.0, 0.0, 0.0, 0.0, 0.0])
+
+    def test_one_line_alone_as_before(self):
+        self.pick(2)
+        self.ctx.scene.ac9_iline_fold_angle = 45.0
+        self.assertEqual(self.degs(), [0.0, 0.0, 45.0, 0.0, 0.0])
+        self.ctx.scene.ac9_iline_fold_dir = 'OUT'
+        self.assertEqual(self.degs(), [0.0, 0.0, -45.0, 0.0, 0.0])
+
+    def test_panel_says_how_many_lines(self):
+        hint = DT.tx("{0} lines picked: Fold Angle and Direction set them all", 3)
+        self.pick(0, 1, 2)
+        out = []
+        DT.draw_internal_tab(Layout(out), self.ctx)
+        self.assertIn(hint, out)
+        self.pick(0)
+        out = []
+        DT.draw_internal_tab(Layout(out), self.ctx)
+        self.assertFalse(any('lines picked' in t for t in out))
+
+
+result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(InternalFoldMulti))
+if not result.wasSuccessful():
+    raise RuntimeError('Internal line fold multi-edit failed')

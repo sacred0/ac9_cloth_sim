@@ -2520,6 +2520,7 @@ JA_CTX = {
     # the fold seen from the pattern's face (user 2026-10-25)
     "Mountain": "山折り",
     "Valley": "谷折り",
+    "{0} lines picked: Fold Angle and Direction set them all": "{0} 本の線を選択中: 折りの角度と方向は全部に設定します",
     "A only": "Aのみ",
     "B only": "Bのみ",
     "A mountain fold seen from the pattern's face: the side turns behind the face (in towards the body when the face looks out)": "布の表から見て山折り: 倒す側が布の裏へ倒れます（表が外を向いていれば体の側へ）",

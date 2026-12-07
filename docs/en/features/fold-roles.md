@@ -14,6 +14,8 @@ Fold within one piece along an internal line, or between two pieces across a sea
 3. Choose **Mountain** or **Valley** under Direction, seen from the front of the cloth. Flipping the piece in 3D also flips the fold.
 4. To fold the Adjusted Shape in advance, choose **Side A** or **Side B** under **Turns**. Check the A/B labels beside the line.
 
+To set several lines at once (the folds of a pleated skirt), Shift+click them. **Fold Angle** and **Direction** then apply to every picked line: a new angle keeps each line's own direction (a flat line becomes Mountain), and a direction keeps each line's own angle (a flat line stays flat). The other fields still apply only to the line the panel shows, the last one picked.
+
 ### Choose the turning side
 
 | Turns | Adjusted Shape | When to use it |

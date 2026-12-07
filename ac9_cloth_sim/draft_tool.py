@@ -1050,6 +1050,21 @@ def selected_internal(context, spec):
     return (_isel['piece'], _isel['line'], it) if it is not None else None
 
 
+def selected_internals(context, spec):
+    """selected_internal's (piece, line id, the line) for every picked internal line still there (Shift+click adds
+    lines), the one the Tool tab shows first; [] when that one is gone."""
+    first = selected_internal(context, spec)
+    if first is None:
+        return []
+    out = [first]
+    for nm, lid in dict.fromkeys(_imore):
+        pc = next((x for x in spec['pieces'] if x['name'] == nm), None)
+        it = next((x for x in (pc or {}).get('internals', []) if x['id'] == lid), None)
+        if it is not None and (nm, lid) != first[:2]:
+            out.append((nm, lid, it))
+    return out
+
+
 def _draw_isel(context):
     spec, _ = store.get(context)
     visible = VV.pattern_names(context, spec)
@@ -5244,13 +5259,16 @@ class AC9_OT_SimDeleteSelected(bpy.types.Operator):
         return {'CANCELLED'}           # an AC9 tool's X never deletes the objects (Blender's own X does)
 
 
-def _fold_get(self):
-    s = selected_internal(bpy.context, store.get(bpy.context)[0])
-    if s is None:
-        return 0.0
-    spec = store.get(bpy.context)[0]
-    return float(next((f['deg'] for f in spec.get('folds', []) if f.get('piece') == s[0] and f.get('line') == s[1]),
+def _line_deg(spec, piece, line):
+    """The signed fold angle of an internal line (+ mountain, - valley), 0 when it has no fold."""
+    return float(next((f['deg'] for f in spec.get('folds', []) if f.get('piece') == piece and f.get('line') == line),
                       0.0))
+
+
+def _fold_get(self):
+    spec = store.get(bpy.context)[0]
+    s = selected_internal(bpy.context, spec)
+    return 0.0 if s is None else _line_deg(spec, s[0], s[1])
 
 
 def _store_internal_fold(context, selected, candidate):
@@ -5279,11 +5297,28 @@ def _refold_entered(context, piece, line, value):
 
 def _fold_set(self, v):
     context = bpy.context
+    s = selected_internal(context, store.get(context)[0])
+    if s is not None:
+        _set_line_fold(context, s, v)
+
+
+def _set_folds(context, signed):
+    """The Fold Angle and Direction fields on every picked internal line (Shift+click): signed(the line's signed angle
+    now) gives its new one. The Tool tab's line is set as one picked alone is (the same angle typed again refolds it);
+    the others only when their angle changes. Each goes through _set_line_fold, so mirror lines and the adjusted shape
+    follow as for one line."""
+    lines = selected_internals(context, store.get(context)[0])
+    for k, s in enumerate(lines):
+        now = _line_deg(store.get(context)[0], s[0], s[1])   # read again: a mirror line set before may be this one
+        v = signed(now)
+        if k == 0 or abs(v - now) >= 1e-6:
+            _set_line_fold(context, s, v)
+
+
+def _set_line_fold(context, s, v):
+    """Set internal line s's (selected_internal's tuple) signed fold angle v."""
     spec, _ = store.get(context)
-    s = selected_internal(context, spec)
-    if s is None:
-        return
-    if abs(v - _fold_get(self)) < 1e-6:
+    if abs(v - _line_deg(spec, s[0], s[1])) < 1e-6:
         # the same angle typed again: written on the twin's line if it has another (a file from before the twins
         # followed), and the adjusted shape folded at it -- a file opened with the angle set and its pieces placed since
         # showed them flat, retyping did nothing (user 2026-10-25)
@@ -5346,8 +5381,8 @@ def _ftaper_set(self,value):
 
 
 def _fangle_set(self, v):
-    d = _fold_get(self)
-    _fold_set(self, -abs(v) if d < 0 else abs(v))          # In from flat
+    # each line keeps its own direction; a flat one becomes Mountain, as one line does
+    _set_folds(bpy.context, lambda d: -abs(v) if d < 0 else abs(v))
 
 
 def _fdir_get(self):
@@ -5355,7 +5390,8 @@ def _fdir_get(self):
 
 
 def _fdir_set(self, v):
-    _fold_set(self, -abs(_fold_get(self)) if v == 1 else abs(_fold_get(self)))
+    # each line keeps its own angle; a flat one stays flat (it has no direction)
+    _set_folds(bpy.context, lambda d: -abs(d) if v == 1 else abs(d))
 
 
 def _fside_get(self):
@@ -6030,6 +6066,9 @@ def draw_internal_tab(layout, context):
     sub.alignment = 'RIGHT'
     length = fmt(context, S.polyline_len(it['pts']))
     sub.label(text=length, translate=False)
+    picked = len(selected_internals(context, spec))
+    if picked > 1:      # the other fields stay this line's (Turns and Layers name its own sides)
+        col.label(text=tx("{0} lines picked: Fold Angle and Direction set them all", picked), icon='INFO')
     hole = bool(it.get('hole'))
     # while Live / Local Sim runs it takes the fold angle, its direction and end taper at once; Turns, Layers, the
     # line's elastic and a hole are read when a run starts, so they are grayed (user 2026-11-16)

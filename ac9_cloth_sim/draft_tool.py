@@ -5347,8 +5347,19 @@ def _set_line_fold(context, s, v):
 
 
 # the Fold shown as an angle, which way and the side that moves (user 2026-10-24): the spec keeps the signed deg
+MIXED_NUDGE = 1e-3      # degrees: below the field's precision, so it shows the same number
+
+
 def _fangle_get(self):
-    return abs(_fold_get(self))
+    """The Tool tab's line's angle. With picked lines of different angles it reads a hair off it: Blender drops a
+    typed value equal to the one the field read when the edit began (no setter call), and typing that line's own angle
+    must still set the others."""
+    spec = store.get(bpy.context)[0]
+    a = abs(_fold_get(self))
+    lines = selected_internals(bpy.context, spec)
+    if len({round(abs(_line_deg(spec, s[0], s[1])), 2) for s in lines}) > 1:
+        return a - MIXED_NUDGE if a >= MIXED_NUDGE else a + MIXED_NUDGE
+    return a
 
 
 _taper_ui_cache = (None,None,())
@@ -5391,8 +5402,11 @@ def _fdir_get(self):
 
 
 def _fdir_set(self, v):
-    # each line keeps its own angle; a flat one stays flat (it has no direction)
-    _set_folds(bpy.context, lambda d: -abs(d) if v == 1 else abs(d))
+    # each line keeps its own angle; a flat one folds by the Tool tab's line's angle, so every picked line takes the
+    # direction clicked
+    a = abs(_fold_get(self))
+    sign = -1.0 if v == 1 else 1.0
+    _set_folds(bpy.context, lambda d: sign * (abs(d) if abs(d) > 1e-6 else a))
 
 
 def _fside_get(self):

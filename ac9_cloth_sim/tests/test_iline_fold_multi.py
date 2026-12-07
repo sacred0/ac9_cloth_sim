@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """AC9 Internal Line: Fold Angle and Direction set every picked internal line (Shift+click), not only the one the Tool
 tab shows. A new angle keeps each line's direction (a flat line becomes Mountain); a direction keeps each line's angle
-(a flat line stays flat). One line picked alone behaves as before. Lines picked with Whole Pieces and spans picked
+(a flat line folds by the Tool tab's line's angle). One line picked alone behaves as before. Lines picked with Whole Pieces and spans picked
 with Edit Pieces both count.
 
 Run: blender -b --factory-startup --python tests/test_iline_fold_multi.py -- <folder holding ac9_cloth_sim>
@@ -85,12 +85,25 @@ class InternalFoldMulti(unittest.TestCase):
         self.ctx.scene.ac9_iline_fold_angle = 150.0
         self.assertEqual(self.degs(), [150.0, -150.0, 150.0, -150.0, 150.0])
 
-    def test_direction_leaves_a_flat_line_flat(self):
+    def test_direction_folds_a_flat_line(self):
         self.pick(0)
         self.ctx.scene.ac9_iline_fold_angle = 90.0
-        self.pick(0, 1)
+        self.pick(1, 0)                         # the Tool tab shows the folded line (picked last)
         self.ctx.scene.ac9_iline_fold_dir = 'OUT'
-        self.assertEqual(self.degs(), [-90.0, 0.0, 0.0, 0.0, 0.0])
+        self.assertEqual(self.degs(), [-90.0, -90.0, 0.0, 0.0, 0.0])
+
+    def test_typing_the_shown_angle_sets_the_others(self):
+        # Blender drops a typed value equal to the one the field read: with mixed angles the field reads a hair off
+        # the shown line's angle (the same number at the field's precision), so typing it still reaches the others
+        self.pick(0)
+        self.ctx.scene.ac9_iline_fold_angle = 180.0
+        self.pick(1, 2, 0)
+        shown = self.ctx.scene.ac9_iline_fold_angle
+        self.assertNotEqual(shown, 180.0)
+        self.assertEqual(round(shown, 1), 180.0)
+        self.ctx.scene.ac9_iline_fold_angle = 180.0
+        self.assertEqual(self.degs(), [180.0, 180.0, 180.0, 0.0, 0.0])
+        self.assertEqual(self.ctx.scene.ac9_iline_fold_angle, 180.0)      # all the same now: read exactly
 
     def test_one_line_alone_as_before(self):
         self.pick(2)
